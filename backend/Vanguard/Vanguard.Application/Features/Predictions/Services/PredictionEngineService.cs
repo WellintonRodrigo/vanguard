@@ -42,7 +42,8 @@ namespace Vanguard.Application.Features.Predictions.Services
             decimal priceVariation = latestPrice?.DailyVariationPercent ?? 0m;
 
             //CALCULAR HEURÍSTICA
-            var result = CalculateClimateImpact(weather.Rain, priceVariation);
+            // weather.Rain é a precipitação total da hora anterior, não um acumulado diário.
+            var result = CalculateCurrentClimateImpact(weather.Rain, priceVariation);
            
             //GERAR INSIGHTS
             var insight = _insightTemplateService.Generate(
@@ -143,11 +144,8 @@ namespace Vanguard.Application.Features.Predictions.Services
 
         private static ClimateImpactResult CalculateForecastImpact(
             double rainMm,
-            int criticalRainDays,
-            double priceVariation = 0.0)
+            int criticalRainDays)
         {
-            double variation = Math.Abs(priceVariation);
-
             if (rainMm >= 60.0 || criticalRainDays >= 2)
             {
                 return new ClimateImpactResult("forecastHeavyRain", 88.0, 10.0, Trend.up);
@@ -166,45 +164,47 @@ namespace Vanguard.Application.Features.Predictions.Services
             return new ClimateImpactResult("forecastStable", 35.0, 0.0, Trend.stable);
         }
 
-        private static ClimateImpactResult CalculateClimateImpact(decimal rain, decimal priceVariation = 0m)
+        private static ClimateImpactResult CalculateCurrentClimateImpact(
+            decimal precipitationLastHourMm,
+            decimal priceVariation = 0m)
         {
-            double rainMm = (double)rain;
-            double variation = Math.Abs((double)priceVariation);
+            double rainMm = (double)precipitationLastHourMm;
+            double signedPriceVariation = (double)priceVariation;
+            double priceVariationMagnitude = Math.Abs(signedPriceVariation);
 
-            // Cenário 1: Chuva Extrema + Volatilidade no Preço
-            if (rainMm >= 30.0 && variation >= 2.0)
+            // Cenário 1: chuva extrema na última hora + volatilidade no preço.
+            // A magnitude detecta a volatilidade; o sinal define a direção.
+            if (rainMm >= 30.0 && priceVariationMagnitude >= 2.0)
             {
-                return new ClimateImpactResult("extremeCombinedRisk", 90.0, 10.0, Trend.up);
+                return signedPriceVariation >= 0
+                    ? new ClimateImpactResult("extremeCombinedRisk", 90.0, 10.0, Trend.up)
+                    : new ClimateImpactResult("extremeCombinedRisk", 90.0, -10.0, Trend.down);
             }
 
-            // Seca severa
-            if (rainMm < 2.0)
-            {
-                return new ClimateImpactResult("droughtRisk", 75.0, 6.0, Trend.up);
-            }
-
-            // Volatilidade isolada no mercado
-            if (variation >= 3.0)
-            {
-                return new ClimateImpactResult("marketVolatility", 65.0, 5.0, Trend.up);
-            }
-
-            // Chuva moderada
-            if (rainMm >= 10.0)
-            {
-                return new ClimateImpactResult("forecastModerateRain", 50.0, 3.0, Trend.up);
-            }
-
-            // Chuva alta
+            // Chuva alta precisa ser avaliada antes da chuva moderada.
             if (rainMm >= 30.0)
             {
                 return new ClimateImpactResult("heavyRain", 85.0, 8.0, Trend.up);
             }
 
-            // Baixa chuva
+            // Volatilidade isolada no mercado, preservando alta ou queda.
+            if (priceVariationMagnitude >= 3.0)
+            {
+                return signedPriceVariation >= 0
+                    ? new ClimateImpactResult("marketVolatility", 65.0, 5.0, Trend.up)
+                    : new ClimateImpactResult("marketVolatility", 65.0, -5.0, Trend.down);
+            }
+
+            // Chuva moderada na última hora.
+            if (rainMm >= 10.0)
+            {
+                return new ClimateImpactResult("forecastModerateRain", 50.0, 3.0, Trend.up);
+            }
+
+            // Pouca ou nenhuma chuva na última hora não permite concluir seca.
             if (rainMm < 5.0)
             {
-                return new ClimateImpactResult("forecastLowRain", 30.0, 1.0, Trend.stable);
+                return new ClimateImpactResult("forecastLowRain", 30.0, 0.0, Trend.stable);
             }
 
             return new ClimateImpactResult("forecastStable", 35.0, 0.0, Trend.stable);

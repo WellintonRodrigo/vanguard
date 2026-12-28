@@ -24,7 +24,7 @@ namespace Vanguard.Infrastructure.ExternalService.OpenMeteo
             var url =
             $"https://api.open-meteo.com/v1/forecast?latitude={latitude.ToString(CultureInfo.InvariantCulture)}" +
             $"&longitude={longitude.ToString(CultureInfo.InvariantCulture)}" +
-            $"&current=temperature_2m,rain";
+            $"&current=temperature_2m,precipitation";
 
             var response = await _httpClient.GetAsync(url) ;
             
@@ -42,7 +42,8 @@ namespace Vanguard.Infrastructure.ExternalService.OpenMeteo
             {
                 Location = location,
                 Temperature = result.Current.Temperature2m,
-                Rain = result.Current.Rain,
+                // WeatherDto.Rain guarda a precipitação total da hora anterior.
+                Rain = result.Current.Precipitation,
                 Date = result.Current.Time
             };
 

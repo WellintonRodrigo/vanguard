@@ -13,7 +13,8 @@ namespace Vanguard.Application.Features.Weather.DTOs
         [JsonPropertyName("temperature_2m")]
         public decimal Temperature2m { get; set; }
         
-        [JsonPropertyName("rain")]
-        public decimal Rain { get; set; }
+        // Precipitação total da hora anterior, incluindo pancadas (showers).
+        [JsonPropertyName("precipitation")]
+        public decimal Precipitation { get; set; }
     }
 }
