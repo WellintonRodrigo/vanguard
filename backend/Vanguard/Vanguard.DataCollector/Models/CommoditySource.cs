@@ -17,6 +17,11 @@ namespace Vanguard.DataCollector.Models
 
         public string Unit { get; set; } = string.Empty;
 
+        // Termos aceitos no título da tabela. Vazio usa o nome da commodity.
+        // Novas fontes configuram os termos aqui, sem alterar o parser.
+        public IReadOnlyCollection<string> AcceptedTitleTerms { get; set; } =
+            Array.Empty<string>();
+
         public bool IsEnabled { get; set; } = true;
 
         public CollectorHealthStatus HealthStatus { get; set; }

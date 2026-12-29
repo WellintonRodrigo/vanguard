@@ -1,5 +1,6 @@
 ﻿using HtmlAgilityPack;
 using System.Globalization;
+using System.Text;
 using Vanguard.DataCollector.Models;
 using Vanguard.Domain.Entities;
 using Vanguard.DataCollector.Helpers;
@@ -33,10 +34,13 @@ namespace Vanguard.DataCollector.Parsers
                
                 var commodity = source.Commodity;
 
-                var market = MarketNormalizer.Normalize(title, commodity);
-
-                if (string.IsNullOrWhiteSpace(title))
+                if (string.IsNullOrWhiteSpace(title) ||
+                    !TitleMatchesSource(title, source))
+                {
                     continue;
+                }
+
+                var market = MarketNormalizer.Normalize(title, commodity);
 
                 var table = cotacao.SelectSingleNode(".//table");
 
@@ -95,5 +99,40 @@ namespace Vanguard.DataCollector.Parsers
             return prices;
         }
 
+        private static bool TitleMatchesSource(string title, CommoditySource source)
+        {
+            var normalizedTitle = $" {NormalizeForComparison(title)} ";
+            var acceptedTerms = source.AcceptedTitleTerms.Count > 0
+                ? source.AcceptedTitleTerms
+                : new[] { source.Commodity };
+
+            return acceptedTerms
+                .Select(NormalizeForComparison)
+                .Where(term => term.Length > 0)
+                .Any(term => normalizedTitle.Contains(
+                    $" {term} ",
+                    StringComparison.Ordinal));
+        }
+
+        private static string NormalizeForComparison(string value)
+        {
+            var decomposed = value.Normalize(NormalizationForm.FormD);
+            var builder = new StringBuilder(decomposed.Length);
+
+            foreach (var character in decomposed)
+            {
+                if (CharUnicodeInfo.GetUnicodeCategory(character) ==
+                    UnicodeCategory.NonSpacingMark)
+                {
+                    continue;
+                }
+
+                builder.Append(char.IsLetterOrDigit(character)
+                    ? char.ToLowerInvariant(character)
+                    : ' ');
+            }
+
+            return TextHelper.Clean(builder.ToString());
+        }
     }
 }
